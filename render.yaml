@@ -2,7 +2,7 @@ services:
   - type: web
     name: aserp-api
     runtime: node
-    buildCommand: npm ci && npm run build --workspace=api
+    buildCommand: npm ci --include=dev && npm run build --workspace=api
     startCommand: npm run start --workspace=api
     healthCheckPath: /health
     envVars:
@@ -20,7 +20,7 @@ services:
   - type: web
     name: aserp-web
     runtime: static
-    buildCommand: npm ci && npm run build --workspace=web
+    buildCommand: npm ci --include=dev && npm run build --workspace=web
     staticPublishPath: web/dist
     envVars:
       - key: VITE_API_BASE_URL
