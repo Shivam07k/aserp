@@ -1,0 +1,5 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": { "outDir": "dist", "noEmit": false, "esModuleInterop": true, "allowSyntheticDefaultImports": true, "types": ["node", "vitest/globals"] },
+  "include": ["src/**/*.ts"]
+}

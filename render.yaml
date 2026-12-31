@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: aserp-api
+    runtime: node
+    buildCommand: npm ci && npm run build --workspace=api
+    startCommand: npm run start --workspace=api
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPABASE_JWT_SECRET
+        sync: false
+      - key: WEB_ORIGIN
+        sync: false
+
+  - type: web
+    name: aserp-web
+    runtime: static
+    buildCommand: npm ci && npm run build --workspace=web
+    staticPublishPath: web/dist
+    envVars:
+      - key: VITE_API_BASE_URL
+        sync: false

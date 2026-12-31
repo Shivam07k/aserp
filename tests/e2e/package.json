@@ -1,0 +1,7 @@
+{
+  "name": "@aserp/e2e",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": { "test": "playwright test", "lint": "eslint .", "typecheck": "tsc -p tsconfig.json" }
+}
