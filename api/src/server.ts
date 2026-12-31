@@ -49,8 +49,9 @@ const app = createApp(auth, {
   permissions: permissionsRouter(createPermissionRepository(pool), policies),
 });
 
-const server = app.listen(port, '127.0.0.1', () => {
-  console.log(`API listening on http://127.0.0.1:${port}`);
+const host = config.nodeEnv === 'production' ? '0.0.0.0' : '127.0.0.1';
+const server = app.listen(port, host, () => {
+  console.log(`API listening on http://${host}:${port}`);
 });
 
 function shutdown(signal: string) {
