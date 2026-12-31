@@ -9,5 +9,8 @@
     "lint": "eslint src vite.config.ts",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run --config vitest.config.mjs"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.121.0"
   }
 }

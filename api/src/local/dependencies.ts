@@ -12,6 +12,7 @@ import type { LedgerRepository } from '../modules/accounts/ledger-routes.js';
 import type { GstRepository } from '../modules/gst/routes.js';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { DocumentSummary } from '../modules/documents/schemas.js';
+import { AuthError } from '../auth/auth-errors.js';
 
 type Db = Pick<Pool, 'query' | 'connect'>;
 
@@ -19,7 +20,8 @@ export function createLocalAuthDependencies(db: Db): AuthDependencies {
   return {
     tokenVerifier: { verify: async (token) => verifyToken(token) },
     userResolver: { resolveFresh: async (subject): Promise<ActiveUser | null> => {
-      const result = await db.query<{ id: string; username: string; display_name: string; active: boolean }>('select id, username, display_name, active from erp.app_user where username = $1 or identity_subject = $1 limit 1', [subject]);
+      const identityClause = process.env.NODE_ENV === 'production' ? 'identity_subject = $1' : 'username = $1 or identity_subject = $1';
+      const result = await db.query<{ id: string; username: string; display_name: string; active: boolean }>(`select id, username, display_name, active from erp.app_user where ${identityClause} limit 1`, [subject]);
       const row = result.rows[0];
       return row ? { id: row.id, username: row.username, displayName: row.display_name, active: row.active } : null;
     } },
@@ -29,31 +31,67 @@ export function createLocalAuthDependencies(db: Db): AuthDependencies {
       return row?.tax_registration_id ? { id: row.id, name: row.name, jurisdictionCode: row.jurisdiction_code, baseCurrencyCode: row.base_currency_code, timezone: row.timezone, financialYearProfile: row.financial_year_profile, taxRegistrationId: row.tax_registration_id } : null;
     } },
     rightsVersionProvider: { current: () => 'local' },
+    ...(process.env.NODE_ENV === 'production' ? { rightsResolver: { resolve: (principal) => resolveRights(db, principal.company.id, principal.user.id) } } : {}),
   };
+}
+
+export async function resolveRights(db: Db, companyId: string, userId: string): Promise<ReadonlySet<string>> {
+  const result = await db.query<{ resource: string; action: string }>(`
+    select p.resource, p.action
+    from erp.permission p
+    where (
+      exists (
+        select 1 from erp.user_role ur
+        join erp.role r on r.id = ur.role_id and r.company_id = $1 and r.active
+        join erp.role_permission rp on rp.role_id = r.id and rp.permission_id = p.id
+        where ur.user_id = $2
+      )
+      or exists (
+        select 1 from erp.user_permission up
+        where up.user_id = $2 and up.permission_id = p.id and up.allowed
+      )
+    )
+    and not exists (
+      select 1 from erp.user_permission up
+      where up.user_id = $2 and up.permission_id = p.id and not up.allowed
+    )
+  `, [companyId, userId]);
+  return new Set(result.rows.map((row) => `${row.resource}:${row.action}`));
 }
 
 async function verifyToken(token: string): Promise<{ subject: string }> {
   if (process.env.NODE_ENV !== 'production') {
     const expected = process.env.DEV_AUTH_TOKEN ?? 'aserp-local-admin';
-    if (token !== expected) throw new Error('Invalid development token');
+    if (token !== expected) throw new AuthError('TOKEN_INVALID');
     return { subject: 'admin' };
   }
   const secret = process.env.SUPABASE_JWT_SECRET;
-  if (!secret) throw new Error('JWT verification is not configured');
+  if (!secret) throw new AuthError('TOKEN_INVALID');
   const parts = token.split('.');
-  if (parts.length !== 3) throw new Error('JWT is malformed');
+  if (parts.length !== 3) throw new AuthError('TOKEN_INVALID');
   const [encodedHeader, encodedPayload, signature] = parts;
-  const header = JSON.parse(Buffer.from(encodedHeader!, 'base64url').toString('utf8')) as { alg?: string };
-  const payload = JSON.parse(Buffer.from(encodedPayload!, 'base64url').toString('utf8')) as { sub?: string; exp?: number };
-  if (header.alg !== 'HS256' || !payload.sub || (payload.exp !== undefined && payload.exp <= Math.floor(Date.now() / 1000))) throw new Error('JWT is invalid or expired');
+  let header: { alg?: string };
+  let payload: { sub?: string; exp?: number };
+  try {
+    header = JSON.parse(Buffer.from(encodedHeader!, 'base64url').toString('utf8')) as { alg?: string };
+    payload = JSON.parse(Buffer.from(encodedPayload!, 'base64url').toString('utf8')) as { sub?: string; exp?: number };
+  } catch {
+    throw new AuthError('TOKEN_INVALID');
+  }
+  if (payload.exp !== undefined && payload.exp <= Math.floor(Date.now() / 1000)) throw new AuthError('TOKEN_EXPIRED');
+  if (header.alg !== 'HS256' || !payload.sub) throw new AuthError('TOKEN_INVALID');
   const expected = createHmac('sha256', secret).update(`${encodedHeader}.${encodedPayload}`).digest();
   const actual = Buffer.from(signature!, 'base64url');
-  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) throw new Error('JWT signature is invalid');
+  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) throw new AuthError('TOKEN_INVALID');
   return { subject: payload.sub };
 }
 
 export function createLocalPolicies(): RightPolicyResolver {
   return { allows: (principal, resource, action) => process.env.NODE_ENV !== 'production' && Boolean(principal.user.active && resource && action), allowedFields: () => new Set(['*']) };
+}
+
+export function createDatabasePolicies(): RightPolicyResolver {
+  return { allows: (principal, resource, action) => Boolean(principal.user.active && principal.rights?.has(`${resource}:${action}`)), allowedFields: () => new Set(['*']) };
 }
 
 export function createSettingsRepository(db: Db): SettingsRepository {

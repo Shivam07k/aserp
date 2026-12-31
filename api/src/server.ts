@@ -1,6 +1,6 @@
 import { createApp } from './app.js';
 import { createDatabasePool } from './db/client.js';
-import { createDocumentRepository, createLocalAuthDependencies, createMasterRepository, createLocalPolicies, createReportRepository, createSettingsRepository, createStockRepository, createUserRepository } from './local/dependencies.js';
+import { createDatabasePolicies, createDocumentRepository, createLocalAuthDependencies, createMasterRepository, createLocalPolicies, createReportRepository, createSettingsRepository, createStockRepository, createUserRepository } from './local/dependencies.js';
 import { documentRouter } from './modules/documents/routes.js';
 import { accountsRouter } from './modules/accounts/routes.js';
 import { masterRouter } from './modules/masters/routes.js';
@@ -26,7 +26,7 @@ const port = config.port;
 if (!config.databaseUrl) throw new Error('DATABASE_URL is required to start the API');
 const pool = createDatabasePool();
 const auth = createLocalAuthDependencies(pool);
-const policies = createLocalPolicies();
+const policies = config.nodeEnv === 'production' ? createDatabasePolicies() : createLocalPolicies();
 const app = createApp(auth, {
   settings: settingsRouter(createSettingsRepository(pool), policies),
   items: masterRouter('items', createMasterRepository(pool, 'item'), policies),

@@ -41,11 +41,16 @@ export interface RightsVersionProvider {
   current(): string;
 }
 
+export interface RightsResolver {
+  resolve(principal: RequestPrincipal): Promise<ReadonlySet<string>>;
+}
+
 export type AuthDependencies = {
   tokenVerifier: TokenVerifier;
   userResolver: ErpUserResolver;
   companyResolver: CompanyContextResolver;
   rightsVersionProvider: RightsVersionProvider;
+  rightsResolver?: RightsResolver;
 };
 
 export type RightAction = 'View' | 'Add' | 'Edit' | 'Cancel' | 'Approve' | 'Print' | 'Export';
@@ -60,4 +65,5 @@ export type RequestPrincipal = {
   token: VerifiedToken;
   user: ActiveUser;
   company: CompanyContext;
+  rights?: ReadonlySet<string>;
 };

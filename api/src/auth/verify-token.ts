@@ -30,5 +30,7 @@ export async function resolvePrincipal(
   const company = await dependencies.companyResolver.resolveSingle(user);
   if (!company) throw new AuthError('COMPANY_SCOPE_INVALID');
 
-  return { requestId, token, user, company };
+  const principal: RequestPrincipal = { requestId, token, user, company };
+  if (dependencies.rightsResolver) principal.rights = await dependencies.rightsResolver.resolve(principal);
+  return principal;
 }
