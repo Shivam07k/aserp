@@ -10,9 +10,9 @@ import type { ReportRepository } from '../modules/reports/service.js';
 import type { UserAdminRepository } from '../modules/users/routes.js';
 import type { LedgerRepository } from '../modules/accounts/ledger-routes.js';
 import type { GstRepository } from '../modules/gst/routes.js';
-import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { DocumentSummary } from '../modules/documents/schemas.js';
 import { AuthError } from '../auth/auth-errors.js';
+import { verifySupabaseJwt } from '../auth/verify-supabase-jwt.js';
 
 type Db = Pick<Pool, 'query' | 'connect'>;
 
@@ -65,25 +65,7 @@ async function verifyToken(token: string): Promise<{ subject: string }> {
     if (token !== expected) throw new AuthError('TOKEN_INVALID');
     return { subject: 'admin' };
   }
-  const secret = process.env.SUPABASE_JWT_SECRET;
-  if (!secret) throw new AuthError('TOKEN_INVALID');
-  const parts = token.split('.');
-  if (parts.length !== 3) throw new AuthError('TOKEN_INVALID');
-  const [encodedHeader, encodedPayload, signature] = parts;
-  let header: { alg?: string };
-  let payload: { sub?: string; exp?: number };
-  try {
-    header = JSON.parse(Buffer.from(encodedHeader!, 'base64url').toString('utf8')) as { alg?: string };
-    payload = JSON.parse(Buffer.from(encodedPayload!, 'base64url').toString('utf8')) as { sub?: string; exp?: number };
-  } catch {
-    throw new AuthError('TOKEN_INVALID');
-  }
-  if (payload.exp !== undefined && payload.exp <= Math.floor(Date.now() / 1000)) throw new AuthError('TOKEN_EXPIRED');
-  if (header.alg !== 'HS256' || !payload.sub) throw new AuthError('TOKEN_INVALID');
-  const expected = createHmac('sha256', secret).update(`${encodedHeader}.${encodedPayload}`).digest();
-  const actual = Buffer.from(signature!, 'base64url');
-  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) throw new AuthError('TOKEN_INVALID');
-  return { subject: payload.sub };
+  return verifySupabaseJwt(token);
 }
 
 export function createLocalPolicies(): RightPolicyResolver {

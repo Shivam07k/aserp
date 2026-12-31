@@ -12,7 +12,7 @@ services:
         value: 22.x
       - key: DATABASE_URL
         sync: false
-      - key: SUPABASE_JWT_SECRET
+      - key: SUPABASE_URL
         sync: false
       - key: WEB_ORIGIN
         sync: false
